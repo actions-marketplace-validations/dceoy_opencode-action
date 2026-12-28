@@ -38,24 +38,39 @@ inputs:
     required: false
     description: Base URL for OIDC token exchange API. Only required when running a custom GitHub App install.
     default: https://api.opencode.ai
-  opencode-version:
+  runtime:
     required: false
-    description: OpenCode version to install (e.g., v1.2.3)
-    default: latest
+    description: OpenCode runtime generation (v1 or v2).
+    default: v2
+  minimum-release-age:
+    required: false
+    description: Minimum age of a stable OpenCode GitHub release (e.g., 24h, 7d, 0s).
+    default: 24h
   use-bundled-toolkit:
     required: false
-    description: Whether to use the action's bundled .opencode/ agents, commands, skills, and supporting configuration.
+    description: Whether to copy the action's bundled provider configuration and review support files.
     default: 'true'
+  review-only:
+    required: false
+    description: Install pinned pr-loop/pr-review and isolate OpenCode config for a review-only run
+    default: 'false'
+  pr-review-ref:
+    required: false
+    description: Full immutable pr-loop commit SHA supplying the pr-review skill
+    default: 3dd0a8c89a739051df0c37b3dac99f18ace03f8a  # v2.0.4
   timeout-minutes:
     required: false
-    description: Maximum minutes to let 'opencode github run' execute before it is killed (uses 'timeout'/'gtimeout' when available; otherwise runs without an enforced timeout).
+    description: Maximum minutes to let OpenCode execute before it is killed (uses 'timeout'/'gtimeout' when available; otherwise runs without an enforced timeout).
     default: '60'
 outputs:
   opencode-version:
     description: OpenCode version resolved for this run.
-    value: ${{ steps.version.outputs.opencode-version }}
+    value: ${{ steps.run_opencode.outputs.opencode-version }}
+  runtime:
+    description: OpenCode runtime generation (v1 or v2) selected by the runtime input.
+    value: ${{ steps.run_opencode.outputs.runtime }}
   cache-hit:
-    description: Whether the OpenCode binary cache was restored. Empty for review-only runs, which always skip the cache and install fresh to avoid restoring a binary directory poisoned by prior runner state.
+    description: Whether the OpenCode binary cache was restored. Empty for review-only runs, which install a fresh OpenCode binary.
     value: ${{ steps.cache.outputs.cache-hit }}
 runs:
   using: composite
@@ -64,59 +79,48 @@ runs:
       id: version
       shell: bash -euo pipefail {0}
       env:
-        INPUT_VERSION: ${{ inputs.opencode-version }}
-        GITHUB_TOKEN: ${{ github.token }}
-      run: |
-        if [[ "${INPUT_VERSION}" == "latest" ]]; then
-          if [[ -n "${GITHUB_TOKEN:-}" ]]; then
-            auth_header=(-H "Authorization: token ${GITHUB_TOKEN}")
-          else
-            auth_header=()
-          fi
-          OPENCODE_VERSION="$(curl -fsSL "${auth_header[@]}" https://api.github.com/repos/anomalyco/opencode/releases/latest | jq -r '.tag_name')"
-        else
-          OPENCODE_VERSION="${INPUT_VERSION}"
-        fi
-        OPENCODE_VERSION="${OPENCODE_VERSION#v}"
-        echo "opencode-version=${OPENCODE_VERSION}" | tee -a "${GITHUB_OUTPUT}"
-    - name: Detect review-only mode
-      id: review_mode
-      shell: bash -euo pipefail {0}
-      env:
-        PROMPT: ${{ inputs.prompt }}
-        MENTIONS: ${{ inputs.mentions }}
-        USE_BUNDLED_TOOLKIT: ${{ inputs.use-bundled-toolkit }}
-        OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
+        MINIMUM_RELEASE_AGE: ${{ inputs.minimum-release-age }}
+        GH_TOKEN: ${{ github.token }}
+        REVIEW_ONLY: ${{ inputs.review-only }}
+        INPUT_RUNTIME: ${{ inputs.runtime }}
         ACTION_PATH: ${{ github.action_path }}
-      run: >
-        "${ACTION_PATH}/scripts/detect-review-mode.sh"
+      run: '"${ACTION_PATH}/scripts/resolve-opencode-version.sh"'
     - name: Copy bundled OpenCode config
-      if: inputs.use-bundled-toolkit == 'true'
+      if: inputs.use-bundled-toolkit == 'true' && inputs.review-only != 'true'
       shell: bash -euo pipefail {0}
       env:
         ACTION_PATH: ${{ github.action_path }}
-        REVIEW_ONLY: ${{ steps.review_mode.outputs.enabled }}
+        REVIEW_ONLY: ${{ inputs.review-only }}
       run: >
         "${ACTION_PATH}/scripts/prepare-opencode-config.sh"
     - name: Cache OpenCode
       id: cache
-      if: steps.review_mode.outputs.enabled != 'true'
+      if: inputs.review-only != 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
-        path: ~/.opencode/bin
-        key: opencode-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.opencode-version }}
+        path: ~/.opencode-action/${{ inputs.runtime }}/.opencode/bin
+        key: opencode-${{ runner.os }}-${{ runner.arch }}-${{ inputs.runtime }}-${{ steps.version.outputs.opencode-version }}
     - name: Install OpenCode
-      if: >
-        steps.cache.outputs.cache-hit != 'true'
+      if: inputs.review-only != 'true' && steps.cache.outputs.cache-hit != 'true'
       shell: bash -euo pipefail {0}
       env:
+        ACTION_PATH: ${{ github.action_path }}
+        OPENCODE_RUNTIME: ${{ steps.version.outputs.runtime }}
         OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
-      run: >
-        curl -fsSL https://opencode.ai/install | bash -s -- --version "${OPENCODE_VERSION}"
-    - name: Add OpenCode to PATH
+      run: |
+        export OPENCODE_INSTALL_HOME="${HOME}/.opencode-action/${OPENCODE_RUNTIME}"
+        "${ACTION_PATH}/scripts/install-opencode.sh"
+    - name: Verify OpenCode
+      id: verify
+      if: inputs.review-only != 'true'
       shell: bash -euo pipefail {0}
-      run: >  # zizmor: ignore[github-env] fixed path, not attacker-controlled
-        echo "${HOME}/.opencode/bin" | tee -a "${GITHUB_PATH}"
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        OPENCODE_RUNTIME: ${{ steps.version.outputs.runtime }}
+        OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
+      run: |
+        export OPENCODE_INSTALL_HOME="${HOME}/.opencode-action/${OPENCODE_RUNTIME}"
+        "${ACTION_PATH}/scripts/verify-opencode.sh"
     - name: Run OpenCode
       id: run_opencode
       shell: bash -euo pipefail {0}
@@ -133,6 +137,84 @@ runs:
         OPENCODE_VERSION: ${{ steps.version.outputs.opencode-version }}
         ACTION_PATH: ${{ github.action_path }}
         USE_BUNDLED_TOOLKIT: ${{ inputs.use-bundled-toolkit }}
-        REVIEW_ONLY: ${{ steps.review_mode.outputs.enabled }}
-      run: >
+        REVIEW_ONLY: ${{ inputs.review-only }}
+        PR_REVIEW_REF: ${{ inputs.pr-review-ref }}
+        PR_REVIEW_INSTALL_TOKEN: ${{ inputs.review-only == 'true' && github.token || '' }}
+        OPENCODE_RUNTIME: ${{ steps.version.outputs.runtime }}
+        RUNNER_TEMP: ${{ runner.temp }}
+      run: |
+        if [[ "${REVIEW_ONLY}" == "true" ]]; then
+          # Scope HOME, PATH, and XDG overrides to this composite step only.
+          review_home="$(mktemp -d "${RUNNER_TEMP%/}/opencode-review.XXXXXXXX")"
+          trap 'rm -rf -- "${review_home}"' EXIT
+          export HOME="${review_home}"
+          export XDG_CONFIG_HOME="${HOME}/.config"
+          export XDG_DATA_HOME="${HOME}/.local/share"
+          export XDG_CACHE_HOME="${HOME}/.cache"
+          export XDG_STATE_HOME="${HOME}/.local/state"
+          "${ACTION_PATH}/scripts/prepare-opencode-config.sh"
+          if [[ -z "${PR_REVIEW_REF}" ]]; then
+            PR_REVIEW_REF="$(sed -n -E '/^  pr-review-ref:$/,/^  timeout-minutes:$/s/^    default: ([0-9a-f]{40})(  # v[0-9]+\.[0-9]+\.[0-9]+)?$/\1/p' "${ACTION_PATH}/action.yml")"
+          fi
+          if [[ "${USE_BUNDLED_TOOLKIT}" != "true" || ! "${PR_REVIEW_REF}" =~ ^[[:xdigit:]]{40}$ ]]; then
+            echo "::error::Review-only requires the bundled toolkit and a full immutable pr-review commit SHA." >&2
+            exit 1
+          fi
+          skill_dir="${HOME}/.config/opencode/skills/pr-review"
+          if [[ -L "${HOME}/.config" || -L "${HOME}/.config/opencode" ||
+                -L "${HOME}/.config/opencode/skills" || -e "${skill_dir}" || -L "${skill_dir}" ]]; then
+            echo "::error::Unsafe or existing pr-review destination." >&2
+            exit 1
+          fi
+          ref="$(printf '%s' "${PR_REVIEW_REF}" | tr '[:upper:]' '[:lower:]')"
+          review_install_token="${PR_REVIEW_INSTALL_TOKEN:-}"
+          unset PR_REVIEW_INSTALL_TOKEN
+          GH_TOKEN="${review_install_token}" gh skill install dceoy/pr-loop skills/pr-review --pin "${ref}" --agent opencode --scope user
+          unset review_install_token
+          for file in SKILL.md references/review-lenses.md references/finding-validation.md references/github-posting.md; do
+            test -f "${skill_dir}/${file}"
+          done
+          if find "${skill_dir}" -type l -print -quit | grep -q .; then
+            echo "::error::pr-review skill contains symlinks." >&2
+            exit 1
+          fi
+          review_installer_bin="${review_home}/.installer-bin"
+          mkdir -p "${review_installer_bin}"
+          printf '%s\n' \
+            '#!/usr/bin/env bash' \
+            "printf '%s\\n' '0.0.0'" \
+            > "${review_installer_bin}/opencode"
+          chmod 700 "${review_installer_bin}/opencode"
+          if ! command -v which > /dev/null 2>&1; then
+            printf '%s\n' \
+              '#!/usr/bin/env bash' \
+              'set -euo pipefail' \
+              '[[ "$#" -eq 1 && "$1" == "opencode" ]] || exit 1' \
+              'printf "%s\n" "${OPENCODE_REVIEW_INSTALL_SHIM}"' \
+              > "${review_installer_bin}/which"
+            chmod 700 "${review_installer_bin}/which"
+          fi
+          installer_url=https://opencode.ai/install
+          if [[ "${OPENCODE_RUNTIME:-v1}" == "v2" ]]; then
+            installer_url=https://opencode.ai/v2/install
+          fi
+          source "${ACTION_PATH}/scripts/opencode-runtime-env.sh"
+          curl -fsSL "${installer_url}" |
+            PATH="${review_installer_bin}:${PATH}" \
+              TMPDIR="${review_installer_bin}" \
+              GITHUB_PATH=/dev/null \
+              OPENCODE_REVIEW_INSTALL_SHIM="${review_installer_bin}/opencode" \
+              opencode_runtime_exec bash -s -- --version "${OPENCODE_VERSION}" --no-modify-path
+          if [[ ! -x "${HOME}/.opencode/bin/opencode" && ! -x "${HOME}/.opencode/bin/opencode.exe" ]]; then
+            echo "::error::OpenCode installer did not install a binary in the isolated HOME." >&2
+            exit 1
+          fi
+          export OPENCODE_INSTALL_HOME="${HOME}"
+          export PATH="${HOME}/.opencode/bin:${PATH}"
+        else
+          export OPENCODE_INSTALL_HOME="${HOME}/.opencode-action/${OPENCODE_RUNTIME}"
+        fi
+        "${ACTION_PATH}/scripts/verify-opencode.sh"
+        export OPENCODE_BIN="${OPENCODE_INSTALL_HOME}/.opencode/bin/opencode"
+        [[ -x "${OPENCODE_BIN}" ]] || OPENCODE_BIN+=".exe"
         "${ACTION_PATH}/scripts/run-opencode.sh"

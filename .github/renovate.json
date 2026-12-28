@@ -1,13 +1,45 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
-  "minimumReleaseAge": "7 days",
+  "extends": [
+    "config:recommended"
+  ],
+  "platformAutomerge": false,
+  "ignoreTests": false,
+  "minimumReleaseAge": "1 day",
+  "lockFileMaintenance": {
+    "enabled": true
+  },
   "packageRules": [
     {
       "description": "Automatically merge minor and patch-level updates",
-      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
       "automerge": true,
-      "automergeType": "branch"
+      "automergeType": "pr"
+    },
+    {
+      "description": "Do not automatically merge pr-loop pr-review pin updates",
+      "matchPackageNames": [
+        "dceoy/pr-loop"
+      ],
+      "automerge": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update the SHA-pinned pr-loop release in action.yml",
+      "managerFilePatterns": ["/^action\\.yml$/"],
+      "matchStrings": [
+        "default:[ \\t]+(?<currentDigest>[a-f0-9]{40})[ \\t]+#[ \\t]*(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "depNameTemplate": "dceoy/pr-loop",
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver",
+      "autoReplaceStringTemplate": "default: {{{newDigest}}}  # {{{newValue}}}"
     }
   ]
 }

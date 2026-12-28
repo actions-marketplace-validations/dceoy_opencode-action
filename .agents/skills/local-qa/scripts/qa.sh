@@ -3,19 +3,19 @@
 set -euox pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-COOLDOWN_DAYS=7
+COOLDOWN_DAYS=1
 export UV_EXCLUDE_NEWER="${COOLDOWN_DAYS} days"
 export NPM_CONFIG_MIN_RELEASE_AGE="${COOLDOWN_DAYS}"
 export PNPM_CONFIG_MINIMUM_RELEASE_AGE=$((COOLDOWN_DAYS * 24 * 60))
 
 # Markdown
-npx -y prettier --write '**/*.{md,json,jsonc}'
+pnpm dlx oxfmt --write '**/*.{md,json,jsonc}'
 if [[ -f .markdownlint-cli2.jsonc ]]; then
-  git ls-files -z -- '*.md' '*.mdx' | xargs -0 -t npx -y markdownlint-cli2 --fix --config .markdownlint-cli2.jsonc
+  git ls-files -z -- '*.md' '*.mdx' | xargs -0 -t pnpm dlx markdownlint-cli2 --fix --config .markdownlint-cli2.jsonc
 else
   printf '{"config":{"MD013":false,"MD033":false,"MD041":false}}' > .markdownlint-cli2.jsonc
   set +e
-  git ls-files -z -- '*.md' '*.mdx' | xargs -0 -t npx -y markdownlint-cli2 --fix --config .markdownlint-cli2.jsonc
+  git ls-files -z -- '*.md' '*.mdx' | xargs -0 -t pnpm dlx markdownlint-cli2 --fix --config .markdownlint-cli2.jsonc
   markdownlint_exit_code="${?}"
   set -e
   rm -f .markdownlint-cli2.jsonc
@@ -41,3 +41,16 @@ uvx checkov --framework=all --output=github_failed_only --directory=.
 # All tracked Bats regression suites.
 git ls-files -z -- '*.bats' \
   | xargs -0 -t bats
+
+# Semgrep static analysis (same rule set as gha-for-devops).
+uvx semgrep scan --x-parmap --jobs 2 --config p/default \
+  --exclude-rule package_managers.bun.bun-missing-minimum-release-age.bun-missing-minimum-release-age \
+  --exclude-rule package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown \
+  --exclude-rule package_managers.npm.npm-missing-minimum-release-age.npm-missing-minimum-release-age \
+  --exclude-rule package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age \
+  --exclude-rule package_managers.poetry.poetry-missing-solver-min-release-age.poetry-missing-solver-min-release-age \
+  --exclude-rule package_managers.renovate.renovate-missing-minimum-release-age.renovate-missing-minimum-release-age \
+  --exclude-rule package_managers.ruby.bundler-gemfile-missing-cooldown.bundler-gemfile-missing-cooldown \
+  --exclude-rule package_managers.uv.uv-missing-dependency-cooldown.uv-missing-dependency-cooldown \
+  --exclude-rule package_managers.yarn.yarn-missing-minimal-age-gate.yarn-missing-minimal-age-gate \
+  --metrics off --error .

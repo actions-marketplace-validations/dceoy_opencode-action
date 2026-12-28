@@ -2,6 +2,15 @@
 # Resolve action inputs into an OpenCode invocation. Functions are sourceable
 # so prompt/config/timeout/error behavior can be tested without the service.
 
+case "${BASH_SOURCE[0]}" in
+  */*)
+    # shellcheck source=scripts/opencode-runtime-env.sh
+    source "${BASH_SOURCE[0]%/*}/opencode-runtime-env.sh" ;;
+  *)
+    # shellcheck source=scripts/opencode-runtime-env.sh
+    source ./opencode-runtime-env.sh ;;
+esac
+
 opencode_select_timeout_command() {
   local timeout_minutes="${1}"
   OPENCODE_TIMEOUT_COMMAND=()
@@ -144,12 +153,13 @@ opencode_validate_variant() {
 
   set +e
   result="$(jq -r --arg provider "${provider}" --arg model "${model_id}" '
-    if ((.provider[$provider].models // {}) | has($model) | not) then
+    ((.providers[$provider].models // .provider[$provider].models // {})) as $models |
+    if ($models | has($model) | not) then
       "absent"
-    elif (.provider[$provider].models[$model] | has("variants") | not) then
+    elif ($models[$model] | has("variants") | not) then
       "no-variants"
     else
-      (.provider[$provider].models[$model].variants | keys | join(","))
+      ($models[$model].variants | if type == "array" then map(.id) | sort else keys end | join(","))
     end
   ' <<< "${bundled_json}" 2> /dev/null)"
   jq_rc=$?
@@ -272,12 +282,60 @@ opencode_report_failure() {
   opencode_report_error "OpenCode failed with exit code ${status} for ${context}."
 }
 
+# Fail before any model call when the selected runtime cannot serve this run.
+opencode_validate_runtime() {
+  case "${OPENCODE_RUNTIME:-v1}" in
+    v1 | v2) ;;
+    *)
+      opencode_report_error "Invalid runtime '${OPENCODE_RUNTIME}'; expected v1 or v2."
+      return 1
+      ;;
+  esac
+}
+
+# Set OPENCODE_RUN_COMMAND for the selected runtime. The v2 runtime refuses to
+# start unless the binary on PATH reports an OpenCode 2 version, because both
+# generations install an executable named `opencode`.
+opencode_select_run_command() {
+  local reported model
+
+  if [[ "${OPENCODE_RUNTIME:-v1}" != "v2" ]]; then
+    OPENCODE_RUN_COMMAND=("${OPENCODE_BIN:-opencode}" github run)
+    return 0
+  fi
+  reported="$(opencode_runtime_exec "${OPENCODE_BIN:-opencode}" --version 2> /dev/null | tail -n 1)" || reported=""
+  reported="${reported##* }"
+  if [[ ! "${reported#v}" =~ ^2\.[0-9]+\.[0-9]+ ]]; then
+    opencode_report_error "The selected OpenCode 2 runtime requires an OpenCode 2 binary, but 'opencode --version' reported '${reported:-nothing}'."
+    return 1
+  fi
+  model="${MODEL:-}"
+  if [[ ! "${model}" =~ ^[^/[:space:]#]+/[^[:space:]#]+$ || "${VARIANT:-}" == *[[:space:]#]* ]]; then
+    opencode_report_error "OpenCode v2 requires a model in provider/model form and a valid optional variant."
+    return 1
+  fi
+  if [[ -n "${VARIANT:-}" ]]; then
+    model+="#${VARIANT}"
+  fi
+  OPENCODE_RUN_COMMAND=("${OPENCODE_BIN:-opencode}" run --standalone --model "${model}" --agent "${AGENT}")
+  if [[ "${REVIEW_ONLY:-false}" != "true" && "${GITHUB_EVENT_NAME:-}" == pull_request_review_comment ]]; then
+    OPENCODE_RUN_COMMAND+=(--format json)
+  fi
+  OPENCODE_RUN_COMMAND+=("${PROMPT}")
+}
+
 opencode_configure_run() {
-  local script_dir base_config
+  local script_dir base_config skill_relative review_bridge publication_instructions
   local -a command_dirs
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+  opencode_validate_runtime || return 1
+
   if [[ "${REVIEW_ONLY:-false}" == "true" ]]; then
+    if [[ "${USE_BUNDLED_TOOLKIT:-false}" != "true" || ! -f "${HOME}/.config/opencode/skills/pr-review/SKILL.md" ]]; then
+      opencode_report_error "Review-only mode requires the installed pr-loop pr-review skill and use-bundled-toolkit: true."
+      return 1
+    fi
     export XDG_CONFIG_HOME="${HOME}/.config"
     export OPENCODE_DISABLE_PROJECT_CONFIG=1
     # OPENCODE_DISABLE_PROJECT_CONFIG does not stop OpenCode's separate
@@ -297,21 +355,65 @@ opencode_configure_run() {
     "${MODEL:-}" "${VARIANT:-}" "${ACTION_PATH:-}/.opencode/opencode.jsonc" || return 1
 
   opencode_effective_prompt "${PROMPT:-}" "${MENTIONS:-}" "${GITHUB_EVENT_PATH:-}"
-  if [[ "${REVIEW_ONLY:-false}" == "true" ]]; then
-    command_dirs=("${ACTION_PATH}/.opencode/commands")
-  else
+  command_dirs=()
+  if [[ "${REVIEW_ONLY:-false}" != "true" ]]; then
     command_dirs=(
       "${GITHUB_WORKSPACE:-${PWD}}/.opencode/commands"
       "${HOME}/.config/opencode/commands"
     )
   fi
-  if [[ "${USE_BUNDLED_TOOLKIT:-false}" == "true" && "${REVIEW_ONLY:-false}" != "true" ]]; then
-    command_dirs+=("${ACTION_PATH}/.opencode/commands")
-  fi
 
   opencode_resolve_prompt_and_agent \
     "${OPENCODE_EFFECTIVE_PROMPT}" "${AGENT:-}" "${command_dirs[@]}"
-  if [[ -n "${PROMPT:-}" || -n "${OPENCODE_RESOLVED_COMMAND_FILE}" ]]; then
+  if [[ "${REVIEW_ONLY:-false}" == "true" ]]; then
+    if [[ "${OPENCODE_EFFECTIVE_PROMPT}" =~ ^/review-pr([[:space:]].*)?$ ]]; then
+      opencode_report_error "The bundled /review-pr command was removed. Specify review focus as plain text."
+      return 1
+    fi
+    if [[ "${OPENCODE_EFFECTIVE_PROMPT}" =~ ^/pr-review([[:space:]](.*))?$ ]]; then
+      OPENCODE_EFFECTIVE_PROMPT="${BASH_REMATCH[2]:-}"
+    elif [[ "${OPENCODE_EFFECTIVE_PROMPT}" == /* ]]; then
+      opencode_report_error "Review-only accepts /pr-review or plain-text review focus."
+      return 1
+    fi
+    if [[ "${OPENCODE_RUNTIME:-v1}" == "v2" ]]; then
+      case "${GITHUB_EVENT_NAME:-}" in
+        pull_request | pull_request_target | workflow_dispatch) ;;
+        *)
+          opencode_report_error "OpenCode v2 review-only does not support event '${GITHUB_EVENT_NAME:-missing}'."
+          return 1
+          ;;
+      esac
+      # Free-form text can request a general comment or mutation. Until a
+      # structured focus input exists, authorize only the review command itself.
+      if [[ -n "${OPENCODE_EFFECTIVE_PROMPT}" ]]; then
+        opencode_report_error "OpenCode v2 review-only accepts only an empty prompt or /pr-review."
+        return 1
+      fi
+    fi
+    if [[ -n "${GITHUB_EVENT_PATH:-}" && -f "${GITHUB_EVENT_PATH}" ]]; then
+      export PR_REVIEW_URL="${PR_REVIEW_URL:-$(jq -r '.pull_request.html_url // empty' "${GITHUB_EVENT_PATH}")}"
+      export PR_REVIEW_HEAD_SHA="${PR_REVIEW_HEAD_SHA:-$(jq -r '.pull_request.head.sha // empty' "${GITHUB_EVENT_PATH}")}"
+    fi
+    if [[ ! "${PR_REVIEW_URL:-}" =~ ^https://github\.com/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+/pull/[1-9][0-9]*/?$ || ! "${PR_REVIEW_HEAD_SHA:-}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+      opencode_report_error "Review-only requires a concrete PR_REVIEW_URL and full PR_REVIEW_HEAD_SHA; provide them explicitly for comment or manual events."
+      return 1
+    fi
+    review_bridge="tools/pr-review-api.js"
+    publication_instructions="POST accepts no offset/limit and returns a review receipt; verify publication through paged GET reads."
+    if [[ "${OPENCODE_RUNTIME:-v1}" == "v2" ]]; then
+      review_bridge="plugins/pr-review-api/index.js"
+      publication_instructions='Use this launcher handoff for the skill publication and post-publication verification steps. POST accepts no offset/limit/page and queues exactly one review. Finish all evidence and snapshot checks before queuing. Treat {"status":"queued"} as the handoff to the trusted launcher, which publishes and verifies the GitHub receipt after this session exits successfully. Report the review as queued and end the session after that acknowledgement.'
+    fi
+    if [[ ! -f "${HOME}/.config/opencode/${review_bridge}" || ! -f "${HOME}/.config/opencode/scripts/pr-review-gh.sh" ]]; then
+      opencode_report_error "Review-only requires the installed native pr-review-api tool and adapter."
+      return 1
+    fi
+    skill_relative="$(python3 -I -c 'import os, sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "${HOME}/.config/opencode/skills/pr-review" "${GITHUB_WORKSPACE:-${PWD}}")"
+    OPENCODE_RESOLVED_AGENT=action-pr-review
+    export AGENT="${OPENCODE_RESOLVED_AGENT}"
+    export PROMPT="Load and follow the installed pr-review skill from dceoy/pr-loop using the native skill tool (name: pr-review). Review ${PR_REVIEW_URL} at frozen head ${PR_REVIEW_HEAD_SHA}. For ALL GitHub reads, COMMENT publication, and verification, invoke the native pr-review-api tool with a request argument containing a JSON string. No shell or file modifications are available. Request JSON schema: {endpoint: scoped REST path, method: GET or POST (default GET), paginate: boolean (default false), page: positive integer 1..10000 for paginated GETs (default 1), offset: nonnegative integer (default 0), limit: integer 1..4096 (default 4096), payload: embedded review object for POST only}. Publish using the reviews endpoint with payload {event: COMMENT, body: nonempty review text including required run markers, commit_id: ${PR_REVIEW_HEAD_SHA}, comments: optional inline comments}. GET responses have offset, next_offset, page, next_page, total_chars and content. With paginate:true each call fetches only one GitHub API page of up to 10 records; reissue the same API page with next_offset until null, then continue with next_page and offset:0 until next_page is null. Commit check-runs and combined status endpoints support paginate:true with their full object responses preserved. Use paginate:false for other singleton and immutable endpoints. Never restart pagination at page 1 to retrieve subsequent API pages. offset/limit slice one API page, not all GitHub pages. Mutable metadata can change between reads, so verify the live snapshot before and after reconstruction. ${publication_instructions} Reads support PR metadata, files, commits, comments, reviews, issue comments, immutable commits and comparisons. For full frozen file evidence, read git/trees/<40-character-SHA> and git/blobs/<40-character-SHA> under the target repository; follow nested trees as needed. Blob responses are decoded to text, and truncated trees fail. Tie every tree/blob to the frozen base/head and do not claim a clean review from incomplete evidence. Use glob to locate repository paths and read only for trusted skill references; all repository file content must come from frozen blob evidence to avoid checkout symlinks bypassing credential-read rules; grep, direct gh, git, network tools and task delegation are unavailable. The adapter verifies the OpenCode App token and fails closed unless workflow-token fallback is explicit. Do not read credentials or modify repository files. Additional focus: ${OPENCODE_EFFECTIVE_PROMPT}"
+  elif [[ "${OPENCODE_RUNTIME:-v1}" == "v2" || -n "${PROMPT:-}" || -n "${OPENCODE_RESOLVED_COMMAND_FILE}" ]]; then
     export PROMPT="${OPENCODE_RESOLVED_PROMPT}"
   fi
 
@@ -320,39 +422,139 @@ opencode_configure_run() {
     if [[ -n "${OPENCODE_CONFIG_CONTENT:-}" ]]; then
       base_config="$(opencode_jsonc_to_json <<< "${OPENCODE_CONFIG_CONTENT}")"
     fi
-    OPENCODE_CONFIG_CONTENT="$(jq -nc \
-      --arg agent "${OPENCODE_RESOLVED_AGENT}" \
-      --argjson base "${base_config}" \
-      '$base * {default_agent: $agent}')"
+    if [[ "${REVIEW_ONLY:-false}" == "true" ]]; then
+      # Force the same deny-default policy globally and on the primary agent.
+      # Built-in shell and modification tools are unavailable to the model.
+      OPENCODE_CONFIG_CONTENT="$(jq -nc \
+        --arg agent "${OPENCODE_RESOLVED_AGENT}" \
+        --arg skill_relative "${skill_relative}" \
+        --argjson base "${base_config}" \
+        '{"*": "deny",
+          external_directory: {"*": "deny", "$HOME/.config/opencode/skills/pr-review/**": "allow", "$HOME/.config/opencode/skills/pr-review": "allow"},
+          read: {"*": "deny", "$HOME/.config/opencode/skills/pr-review/**": "allow", ($skill_relative + "/**"): "allow"},
+          glob: "allow", skill: {"*": "deny", "pr-review": "allow"},
+          edit: "deny", bash: "deny", "pr-review-api": "allow"
+        } as $permissions |
+        $base * {default_agent: $agent, formatter: false, lsp: false, permission: $permissions, agent: {($agent): {mode: "primary", description: "Restricted upstream PR review", permission: $permissions}}}')"
+    else
+      OPENCODE_CONFIG_CONTENT="$(jq -nc \
+        --arg agent "${OPENCODE_RESOLVED_AGENT}" \
+        --argjson base "${base_config}" \
+        '$base * {default_agent: $agent}')"
+    fi
     export OPENCODE_CONFIG_CONTENT
   fi
 }
 
-_opencode_run_main() {
-  local output_file opencode_status timeout_minutes
+# Match the v1 GitHub integration's OIDC audience and exchange endpoint.
+# api.opencode.ai sits behind Cloudflare, which rejects the default Python-urllib User-Agent.
+opencode_exchange_app_token() {
+  python3 -I - << 'PYTOKEN'
+import json, os, urllib.parse, urllib.request
+url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+url += ("&" if "?" in url else "?") + urllib.parse.urlencode({"audience": "opencode-github-action"})
+request = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"], "User-Agent": "opencode-action"})
+with urllib.request.urlopen(request) as response:
+    oidc = json.load(response)["value"]
+url = os.environ.get("OIDC_BASE_URL", "https://api.opencode.ai").rstrip("/") + "/exchange_github_app_token"
+request = urllib.request.Request(url, data=b"", headers={"Authorization": "Bearer " + oidc, "User-Agent": "opencode-action"}, method="POST")
+with urllib.request.urlopen(request) as response:
+    token = json.load(response)["token"]
+if not isinstance(token, str) or not token or "\n" in token or "\r" in token:
+    raise ValueError("invalid App token")
+print(token)
+PYTOKEN
+}
+
+opencode_reply_endpoint() {
+  local repo pr comment
+  repo="${GITHUB_REPOSITORY:?}"
+  pr="$(jq -r '.pull_request.number // empty' "${GITHUB_EVENT_PATH}")"
+  comment="$(jq -r '.comment.in_reply_to_id // .comment.id // empty' "${GITHUB_EVENT_PATH}")"
+  [[ "${repo}" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ && "${pr}" =~ ^[1-9][0-9]*$ && "${comment}" =~ ^[1-9][0-9]*$ ]] || {
+    opencode_report_error "Invalid review comment reply target." >&2; return 1;
+  }
+  printf 'repos/%s/pulls/%s/comments/%s/replies\n' "${repo}" "${pr}" "${comment}"
+}
+
+opencode_reply_to_comment() {
+  local output_file="$1" endpoint="$2" payload
+  local +x reply_token="$3"
+  # v2 emits assistant text as parts or deltas grouped by assistant message ID.
+  payload="$(jq -ceRn '
+    reduce (inputs | (fromjson? | objects) // {}) as $event (
+      {id: null, text: "", failed: false};
+      if $event.type == "error" then
+        .failed = true
+      elif (($event.type == "step_start" or $event.type == "text")
+          and ($event.part | type) == "object" and ($event.part.messageID | type) == "string") then
+        if .id != $event.part.messageID then
+          .id = $event.part.messageID | .text = ""
+        else . end |
+        if $event.type == "text" and $event.part.type == "text" and ($event.part.text | type) == "string" then
+          .text += $event.part.text
+        else . end
+      else . end
+    ) | select((.failed | not) and (.text | test("\\S"))) | {body: .text}
+  ' "${output_file}")" || { opencode_report_error "OpenCode produced no final assistant text for the thread reply."; return 1; }
+  [[ -n "${reply_token}" ]] || { opencode_report_error "No GitHub token available for the thread reply."; return 1; }
+  GH_TOKEN="${reply_token}" gh api --method POST "${endpoint}" --input - <<< "${payload}" > /dev/null
+}
+
+_opencode_run_main() (
+  local output_file reply_output='' reply_endpoint='' opencode_status timeout_minutes script_dir
+  local +x publication_token=''
   timeout_minutes="${TIMEOUT_MINUTES:?TIMEOUT_MINUTES is required}"
 
   opencode_configure_run
+  opencode_select_run_command
+  if [[ "${OPENCODE_RUNTIME:-v1}" == "v2" ]]; then
+    if [[ "${REVIEW_ONLY:-false}" != "true" && "${GITHUB_EVENT_NAME:-}" == pull_request_review_comment ]]; then
+      reply_endpoint="$(opencode_reply_endpoint)" || return 1
+    fi
+    if [[ "${USE_GITHUB_TOKEN:-false}" == "true" ]]; then
+      publication_token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+    else
+      publication_token="$(opencode_exchange_app_token)" || {
+        opencode_report_error "OpenCode App token exchange failed."
+        return 1
+      }
+      printf '::add-mask::%s\n' "${publication_token}"
+    fi
+  fi
   output_file="$(mktemp)"
-  trap 'rm -f "${output_file}"' EXIT
+  trap 'unlink "${output_file}"; if [[ -n "${reply_output}" ]]; then unlink "${reply_output}"; fi' EXIT
   opencode_select_timeout_command "${timeout_minutes}"
 
   set +e
-  "${OPENCODE_TIMEOUT_COMMAND[@]}" opencode github run 2>&1 | tee "${output_file}"
-  opencode_status="${PIPESTATUS[0]}"
+  if [[ "${OPENCODE_RUNTIME:-v1}" == "v2" && "${REVIEW_ONLY:-false}" == "true" ]]; then
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    printf '%s' "${publication_token}" | opencode_runtime_exec python3 -I "${script_dir}/run-v2-review.py" \
+      "${script_dir}/../.opencode/scripts/pr-review-gh.sh" \
+      "${OPENCODE_TIMEOUT_COMMAND[@]}" "${OPENCODE_RUN_COMMAND[@]}" 2>&1 | tee "${output_file}"
+    opencode_status="${PIPESTATUS[1]}"
+  elif [[ -n "${reply_endpoint}" ]]; then
+    reply_output="$(mktemp)" || return 1
+    opencode_runtime_exec "${OPENCODE_TIMEOUT_COMMAND[@]}" "${OPENCODE_RUN_COMMAND[@]}" \
+      2>&1 > "${reply_output}" | tee "${output_file}"
+    opencode_status="${PIPESTATUS[0]}"
+  else
+    opencode_runtime_exec "${OPENCODE_TIMEOUT_COMMAND[@]}" "${OPENCODE_RUN_COMMAND[@]}" 2>&1 | tee "${output_file}"
+    opencode_status="${PIPESTATUS[0]}"
+  fi
   set -e
 
   if [[ "${opencode_status}" -ne 0 ]]; then
+    if [[ -n "${reply_output}" ]]; then cat "${reply_output}" >> "${output_file}"; fi
     opencode_report_failure \
       "${opencode_status}" "${output_file}" "${timeout_minutes}" \
       "${MODEL:-unknown}" "${OPENCODE_VERSION:-unknown}"
-    rm -f "${output_file}"
-    trap - EXIT
     return "${opencode_status}"
   fi
-  rm -f "${output_file}"
-  trap - EXIT
-}
+  if [[ -n "${reply_endpoint}" ]]; then
+    opencode_reply_to_comment "${reply_output}" "${reply_endpoint}" "${publication_token}"
+  fi
+)
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   set -euo pipefail

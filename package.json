@@ -2,6 +2,18 @@
   "name": "opencode-action",
   "private": true,
   "devDependencies": {
+    "@opencode/cli": "2.6.6",
     "opencode-ai": "latest"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=22.23.4",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=22.23.4",
+    "pnpm": ">=11 <13"
   }
 }

@@ -8,127 +8,376 @@ importers:
 
   .:
     devDependencies:
+      '@opencode/cli':
+        specifier: 2.6.6
+        version: 2.6.6
+      node:
+        specifier: runtime:>=22.23.4
+        version: runtime:26.13.1
       opencode-ai:
         specifier: latest
-        version: 1.18.18
+        version: 1.19.6
 
 packages:
 
-  opencode-ai@1.18.18:
-    resolution: {integrity: sha512-J+5HFq8tf+wPBBpBpMPSNjSytF2/EkNWYfFZh4si1d9auFbQriqDyqZv+vFUsLWERfdMU32Eajwuiq3rKBvZLQ==}
+  '@opencode/cli-darwin-arm64@2.6.6':
+    resolution: {integrity: sha512-GLOV/hcst/74FYx4Zmc+RsZpmhs5pMxRhW43pl53cP+PyVZRMBfBjT6w1KVq7g1wzuxNiA2nzIAXyVdWg05PMw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@opencode/cli-darwin-x64-baseline@2.6.6':
+    resolution: {integrity: sha512-LjGRSlpx/SO2Vj2yF9wzrO5Kjco8JGiICxxRGHiD+fAuYFODHnk9OZaicMEt4YtXYZVj6U4o/uleH11DwMmrdg==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@opencode/cli-darwin-x64@2.6.6':
+    resolution: {integrity: sha512-KHHNiGzj5qJ0s1mV7SzM5HnaKL1zw2lGe3Sgox0wxXCn224EZ+abfstD3k7cE5UjNTuc1elDFIFxC+ae1V/u6g==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@opencode/cli-linux-arm64-musl@2.6.6':
+    resolution: {integrity: sha512-gSNrf6eq5YWE7jVZZDBdVINYX6JJqttOZthcg2TBUHuT2JN/lXKuXYO7+G8Yqj8Xtjw35+cE1dqseHx8iOlOSA==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@opencode/cli-linux-arm64@2.6.6':
+    resolution: {integrity: sha512-fRVjNMeXr2wWKay90Zb31FAZQmTawM3Izwd3jOMA/FB2cF1zqfHd9ScaC6udfoay2drUxFhXqHGzj4y7P7OcrQ==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@opencode/cli-linux-x64-baseline-musl@2.6.6':
+    resolution: {integrity: sha512-DFSoRqegM3+O1e5q9zBQWHH3ERm0xuTjXAve4J4pNS96VXVQ3IlRUzPs+J5n9Lniu/GfWRG3cZFNENFPhc3ZPQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@opencode/cli-linux-x64-baseline@2.6.6':
+    resolution: {integrity: sha512-tzhBmvOjF2LAA1L8/3Pv3ReIJ1fqVKnEUvNHMhPP93bx+rrq7DVr/uq2hfcZQsElpvKo7V0BHet4kHCVczTlUQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@opencode/cli-linux-x64-musl@2.6.6':
+    resolution: {integrity: sha512-65LmE4FefXfQicx7/tAWLFZ6n+zx9Ib/9hEEo6wcOwQCKHlUPQ/jMqdy5IjXWs0HtHZeapn/4vzfa5BdU1STWA==}
+    cpu: [x64]
+    os: [linux]
+
+  '@opencode/cli-linux-x64@2.6.6':
+    resolution: {integrity: sha512-Hf7kfkEGVWB4DVRNYoVuGv6kGZXOeRmyeQQEoRJC1Y8ucGrxjlrdIg5TH8ovSnjq1v/y3PBG3lQolvMNbyVjwA==}
+    cpu: [x64]
+    os: [linux]
+
+  '@opencode/cli-windows-arm64@2.6.6':
+    resolution: {integrity: sha512-RItKExmmTQ8uwgEXUL4n5DO1qq+PAzYnNp4zL+6m7lH6Fj6KGsjVxI+cQF19woEp144zw0tKISxKl9LoA2G7aQ==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@opencode/cli-windows-x64-baseline@2.6.6':
+    resolution: {integrity: sha512-TD/b/2Vqe42fNg9pNMbFwKXj9AjLnNOWBVi9EYTbsJxuO3M4PWYZzuWvNIyAGwbpf/907VvEsUcEfg5p6e+KQA==}
+    cpu: [x64]
+    os: [win32]
+
+  '@opencode/cli-windows-x64@2.6.6':
+    resolution: {integrity: sha512-PGGyLji6i8ZIsHosbWNr0fTdqwNJ29O/R+H1Y0UZmev0aev/oc/l3YmFxTjT1RU7GH+haIrzBgc03Ag6eBn3GA==}
+    cpu: [x64]
+    os: [win32]
+
+  '@opencode/cli@2.6.6':
+    resolution: {integrity: sha512-G+Wo5gYbI4NDi8pYgwHONLvk9mAjy15QH4rOjP55wNcjMEJrOx+oqC6hJN5Zvui9ZVZ9tVxE3QqIa9/4SQ3AtQ==}
     cpu: [arm64, x64]
     os: [darwin, linux, win32]
     hasBin: true
 
-  opencode-darwin-arm64@1.18.18:
-    resolution: {integrity: sha512-VkG+bz8u8Xqg9NzPK+2/71nEd4DKKlo2NLZurQ1eLAzDnmb1CMYZif/o6Shl8YFuTuYU/30k6yufl4Zr0Ij64g==}
+  node@runtime:26.13.1:
+    resolution:
+      type: variations
+      variants:
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-ZeVfsT3W2dQ+JhNSbnKssb/8svPxhVmNe3bnjsI3rQM=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-aix-ppc64.tar.gz
+          targets:
+            - cpu: ppc64
+              os: aix
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-rsJRTqHOsrpSRV6exlmG9nSaBt11nl2ypy5oiWaMlzU=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: darwin
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-gruWB4okylC5yaOPI3nmvm2HFx/NQA/BTIk0s7zpbi8=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-darwin-x64.tar.gz
+          targets:
+            - cpu: x64
+              os: darwin
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-gKMws1QVOCh43xjUGvvRBuqJv7O+AIfWYI4omhTFzH0=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-arm64.tar.gz
+          targets:
+            - cpu: arm64
+              os: linux
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-+Vi7pelENE1N2HMF67q6Vc21vlghGiT09qEqaua9Fu4=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-ppc64le.tar.gz
+          targets:
+            - cpu: ppc64le
+              os: linux
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-8rrre+iCFpfnA4RGvY0GrxZMDo3LxAQ5r+hB3Gjm2N4=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-s390x.tar.gz
+          targets:
+            - cpu: s390x
+              os: linux
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-uqI7bs2FVYBL96TocC8WNyA5FqENKG0+4W/Oi/Vje4M=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64-musl.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+              libc: musl
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-UYZ03itiFyil5EhvX7O30pALs8xKqXlp7apGPbmfl3g=
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64.tar.gz
+          targets:
+            - cpu: x64
+              os: linux
+        - resolution:
+            archive: zip
+            bin:
+              node: node.exe
+            integrity: sha256-GB6+QxuQeHETqeT8gNOM6G03iIo1OgOG3kTShy5Iy5c=
+            prefix: node-v26.13.1-win-arm64
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-win-arm64.zip
+          targets:
+            - cpu: arm64
+              os: win32
+        - resolution:
+            archive: zip
+            bin:
+              node: node.exe
+            integrity: sha256-4u3adb+wiWVHBc9loTtYkzv9X1cUjo69qRb1iiR08fc=
+            prefix: node-v26.13.1-win-x64
+            type: binary
+            url: https://nodejs.org/download/release/v26.13.1/node-v26.13.1-win-x64.zip
+          targets:
+            - cpu: x64
+              os: win32
+        - resolution:
+            archive: tarball
+            bin:
+              node: bin/node
+            integrity: sha256-QmhOfxgw756q3QQGcsukG7r/lUnYNGAGmfku4e5bH7E=
+            type: binary
+            url: https://unofficial-builds.nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-arm64-musl.tar.gz
+          targets:
+            - cpu: arm64
+              os: linux
+              libc: musl
+    version: 26.13.1
+    hasBin: true
+
+  opencode-ai@1.19.6:
+    resolution: {integrity: sha512-x0yTvlq3Cyhp3z1IhsNlktLa9M/FSbpMWiDlcGljKMTlBKdHM/um/03JedJa71N2yNlHkOvOPI0H4tbyXuuGwA==}
+    cpu: [arm64, x64]
+    os: [darwin, linux, win32]
+    hasBin: true
+
+  opencode-darwin-arm64@1.19.6:
+    resolution: {integrity: sha512-GZjEsOTlr/e8fUF+lsFtTJGNIyHfUZcN9+iN6uXAbsH6t1PJABZrWE+5Lu2raX7g/EUXXCCB9NJ9L0AyMcWkKA==}
     cpu: [arm64]
     os: [darwin]
 
-  opencode-darwin-x64-baseline@1.18.18:
-    resolution: {integrity: sha512-NYlIeOOxKPrqY6rdVIjQV4h+eE1AFCHzEcoxXhc8zSvqnCVIO0hMtdNm3l3HhrDucWmdh1BsQBUoZlrBOvAl4w==}
+  opencode-darwin-x64-baseline@1.19.6:
+    resolution: {integrity: sha512-UkAI+p9HgDEnAlCOBLTAIqN4gW2+7yBEJxlNeioI1393n9RuMpJlHcOscvJG6yZn+wRRaFlSN2ct4sSLHGMhBQ==}
     cpu: [x64]
     os: [darwin]
 
-  opencode-darwin-x64@1.18.18:
-    resolution: {integrity: sha512-xox5XJJ1bI5qDEbxWWR9pWY2Gak5IuSfDcObyWunRUiN7J8OiwyazsJs1HGsTSkVhisk8SNbFIr0/0xQGhxSZg==}
+  opencode-darwin-x64@1.19.6:
+    resolution: {integrity: sha512-70AIcsjh9ywsh+cuRmSkMziKm/doJ0u9J/5BvU/ZCBpRYPWlKupGNWFRNua3xfjMqSjGuAmbQI2HjFpN+1OPyg==}
     cpu: [x64]
     os: [darwin]
 
-  opencode-linux-arm64-musl@1.18.18:
-    resolution: {integrity: sha512-Dp3XByFRRZngPAQotNbOwr22HgZej4r9Ck0Iv/rOVU+oO5fLD9YSpHEwx80FTZOZmFmd/vriCdrR/dGdzabICw==}
+  opencode-linux-arm64-musl@1.19.6:
+    resolution: {integrity: sha512-mEKapEaz3mYXj27b2qXQT0da7whVAMr0hojM1EO7O4wo63XiJnTUVnMj6C3B6vh8yo5Y7ONFwpFq/264+4FCyQ==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  opencode-linux-arm64@1.19.6:
+    resolution: {integrity: sha512-WnlZe6BgxKMeauniWrfiKNSq2tkz4FGwAdsBMeN5WPwsxURVu6Qm2eQuv1SvmJYGEmNKxyVfX3m1worvcP+c9Q==}
     cpu: [arm64]
     os: [linux]
 
-  opencode-linux-arm64@1.18.18:
-    resolution: {integrity: sha512-e8D3g0qJEIzawEg2+ygW3vkZjAYL2ssyAx4GbihjwXwZFvlZZy5zRWWzdz5KLBoHSTl0FB73vNtnNeXONyHpVQ==}
-    cpu: [arm64]
+  opencode-linux-x64-baseline-musl@1.19.6:
+    resolution: {integrity: sha512-qCdyZ7YMqwQ2KD7o9usUqA1B8B7pp4w/JozlN7NvVKHBIKE4t/hSYzVsovnsJK1zHkPY+yYa4qK5YQH333/+Yw==}
+    cpu: [x64]
     os: [linux]
+    libc: [musl]
 
-  opencode-linux-x64-baseline-musl@1.18.18:
-    resolution: {integrity: sha512-cXD1gAZ+TTmdE3tnWy5qPstZjrnbPg0rPUwtcHeLaeB+KYxQWEoie1c88oYmZfQ+RWI6+/+LLF0FU29Uyd1Nrw==}
+  opencode-linux-x64-baseline@1.19.6:
+    resolution: {integrity: sha512-514i1cj8ZGcgQKXg3EqAe2YVV5ID7EK3u6LuIqsSPhpVnWDwWjiJejYzhOWHbRMYpfbVbt6DHabs9BUbwHn7zg==}
     cpu: [x64]
     os: [linux]
 
-  opencode-linux-x64-baseline@1.18.18:
-    resolution: {integrity: sha512-6GvFarhP0pDiXcE9Au8PWoqb9+ZLBIGKrhZxeVAmOJp/gJ8lLL1Eno8O1qpqRb1KjOfOaOD71jHu9xNaqmjEtw==}
+  opencode-linux-x64-musl@1.19.6:
+    resolution: {integrity: sha512-8hpOy4jogGewFDKDIyh4sLiDKsMKYmP0s6Y5xh2EgVgAkIjvj9sftxw2s9u6Ah4xKoUZ9nbu1Zbf4K03jL4qmg==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  opencode-linux-x64@1.19.6:
+    resolution: {integrity: sha512-SUQS023u46+2+wMUej1Cm8VSFpHUd2c6cO4m2r7suRaCgrdIjR1iXr7ebl31xb/gHzaYS65xnj1fxRqHpzhU1A==}
     cpu: [x64]
     os: [linux]
 
-  opencode-linux-x64-musl@1.18.18:
-    resolution: {integrity: sha512-lWiWxotqyVTJYiu2dN90KDNDSrwmyhZk8ajzyfAFjwms2TBVx4L0Ly6gkdhz8nxsxwPRv751W8+yUpzetB8AMA==}
-    cpu: [x64]
-    os: [linux]
-
-  opencode-linux-x64@1.18.18:
-    resolution: {integrity: sha512-WmeUnhljYJ252wywKTiW4bNDzsas2njpjPUEh0jM6HKNI4vFxJtREtzaWViY4AKEAcOkLWT8Ll17ixvcHz3AnA==}
-    cpu: [x64]
-    os: [linux]
-
-  opencode-windows-arm64@1.18.18:
-    resolution: {integrity: sha512-Fj1LfP3kXUeD34N0FOw6vebS1oK2YmxA2nviAKOAPo8jLFjEgq5djAJ/WroPmS71VOP1EHlKhRshnK3Sx8pI2w==}
+  opencode-windows-arm64@1.19.6:
+    resolution: {integrity: sha512-vs0YKh09rQyDcr5bro3WL3MewGVT5EuPr990RtJFMk7o1fmUeGHAMlpMn42m50GsQpBEjRhG6JWbP5QEp7Mpvw==}
     cpu: [arm64]
     os: [win32]
 
-  opencode-windows-x64-baseline@1.18.18:
-    resolution: {integrity: sha512-IeTrXqbIDbXD5VXpeupRa8aD+l4lSNeq02/K0jnaEPvR5adv42tiN1rOENiTaO2uX+d9cQ/csCaJPBFiQvwoRg==}
+  opencode-windows-x64-baseline@1.19.6:
+    resolution: {integrity: sha512-oUE9xI2iSucbdg4agPyQZeEpR3Ma06I2cchvWi6tUujSFAiLj4WjkYfMSxNRjIwOkVhDQ3Sh840bweMzRTExNg==}
     cpu: [x64]
     os: [win32]
 
-  opencode-windows-x64@1.18.18:
-    resolution: {integrity: sha512-wbsBZsHDgfHaw9zJogFrrSfWpObtXMFjiA6xl6IFyeVGXsdKi6E8AWIMRZUxKVkf9X0P48mYUuaP1EHgmJCbpA==}
+  opencode-windows-x64@1.19.6:
+    resolution: {integrity: sha512-qCh34hNhX4yaNmOfXZXjxbai5Y/HXgTgWKaTk/5TfDEAs+0QWr9OFiebJU/J3tvZnCLktjsEMAXJsoYwKI2mxg==}
     cpu: [x64]
     os: [win32]
 
 snapshots:
 
-  opencode-ai@1.18.18:
+  '@opencode/cli-darwin-arm64@2.6.6':
+    optional: true
+
+  '@opencode/cli-darwin-x64-baseline@2.6.6':
+    optional: true
+
+  '@opencode/cli-darwin-x64@2.6.6':
+    optional: true
+
+  '@opencode/cli-linux-arm64-musl@2.6.6':
+    optional: true
+
+  '@opencode/cli-linux-arm64@2.6.6':
+    optional: true
+
+  '@opencode/cli-linux-x64-baseline-musl@2.6.6':
+    optional: true
+
+  '@opencode/cli-linux-x64-baseline@2.6.6':
+    optional: true
+
+  '@opencode/cli-linux-x64-musl@2.6.6':
+    optional: true
+
+  '@opencode/cli-linux-x64@2.6.6':
+    optional: true
+
+  '@opencode/cli-windows-arm64@2.6.6':
+    optional: true
+
+  '@opencode/cli-windows-x64-baseline@2.6.6':
+    optional: true
+
+  '@opencode/cli-windows-x64@2.6.6':
+    optional: true
+
+  '@opencode/cli@2.6.6':
     optionalDependencies:
-      opencode-darwin-arm64: 1.18.18
-      opencode-darwin-x64: 1.18.18
-      opencode-darwin-x64-baseline: 1.18.18
-      opencode-linux-arm64: 1.18.18
-      opencode-linux-arm64-musl: 1.18.18
-      opencode-linux-x64: 1.18.18
-      opencode-linux-x64-baseline: 1.18.18
-      opencode-linux-x64-baseline-musl: 1.18.18
-      opencode-linux-x64-musl: 1.18.18
-      opencode-windows-arm64: 1.18.18
-      opencode-windows-x64: 1.18.18
-      opencode-windows-x64-baseline: 1.18.18
+      '@opencode/cli-darwin-arm64': 2.6.6
+      '@opencode/cli-darwin-x64': 2.6.6
+      '@opencode/cli-darwin-x64-baseline': 2.6.6
+      '@opencode/cli-linux-arm64': 2.6.6
+      '@opencode/cli-linux-arm64-musl': 2.6.6
+      '@opencode/cli-linux-x64': 2.6.6
+      '@opencode/cli-linux-x64-baseline': 2.6.6
+      '@opencode/cli-linux-x64-baseline-musl': 2.6.6
+      '@opencode/cli-linux-x64-musl': 2.6.6
+      '@opencode/cli-windows-arm64': 2.6.6
+      '@opencode/cli-windows-x64': 2.6.6
+      '@opencode/cli-windows-x64-baseline': 2.6.6
 
-  opencode-darwin-arm64@1.18.18:
+  node@runtime:26.13.1: {}
+
+  opencode-ai@1.19.6:
+    optionalDependencies:
+      opencode-darwin-arm64: 1.19.6
+      opencode-darwin-x64: 1.19.6
+      opencode-darwin-x64-baseline: 1.19.6
+      opencode-linux-arm64: 1.19.6
+      opencode-linux-arm64-musl: 1.19.6
+      opencode-linux-x64: 1.19.6
+      opencode-linux-x64-baseline: 1.19.6
+      opencode-linux-x64-baseline-musl: 1.19.6
+      opencode-linux-x64-musl: 1.19.6
+      opencode-windows-arm64: 1.19.6
+      opencode-windows-x64: 1.19.6
+      opencode-windows-x64-baseline: 1.19.6
+
+  opencode-darwin-arm64@1.19.6:
     optional: true
 
-  opencode-darwin-x64-baseline@1.18.18:
+  opencode-darwin-x64-baseline@1.19.6:
     optional: true
 
-  opencode-darwin-x64@1.18.18:
+  opencode-darwin-x64@1.19.6:
     optional: true
 
-  opencode-linux-arm64-musl@1.18.18:
+  opencode-linux-arm64-musl@1.19.6:
     optional: true
 
-  opencode-linux-arm64@1.18.18:
+  opencode-linux-arm64@1.19.6:
     optional: true
 
-  opencode-linux-x64-baseline-musl@1.18.18:
+  opencode-linux-x64-baseline-musl@1.19.6:
     optional: true
 
-  opencode-linux-x64-baseline@1.18.18:
+  opencode-linux-x64-baseline@1.19.6:
     optional: true
 
-  opencode-linux-x64-musl@1.18.18:
+  opencode-linux-x64-musl@1.19.6:
     optional: true
 
-  opencode-linux-x64@1.18.18:
+  opencode-linux-x64@1.19.6:
     optional: true
 
-  opencode-windows-arm64@1.18.18:
+  opencode-windows-arm64@1.19.6:
     optional: true
 
-  opencode-windows-x64-baseline@1.18.18:
+  opencode-windows-x64-baseline@1.19.6:
     optional: true
 
-  opencode-windows-x64@1.18.18:
+  opencode-windows-x64@1.19.6:
     optional: true

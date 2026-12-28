@@ -4,9 +4,10 @@ on:
   workflow_call:
     inputs:
       model:
-        required: true
+        required: false
         type: string
         description: Model to use with OpenCode
+        default: opencode/deepseek-v4.1-flash-free
       agent:
         required: false
         type: string
@@ -21,7 +22,7 @@ on:
         required: false
         type: string
         description: Review prompt
-        default: /review-pr
+        default: /pr-review
       use-github-token:
         required: false
         type: boolean
@@ -42,11 +43,16 @@ on:
         type: string
         description: Base URL for OIDC token exchange
         default: https://api.opencode.ai
-      opencode-version:
+      runtime:
         required: false
         type: string
-        description: OpenCode version to install
-        default: latest
+        description: OpenCode runtime generation (v1 or v2)
+        default: v2
+      minimum-release-age:
+        required: false
+        type: string
+        description: Minimum age of a stable OpenCode release (e.g., 24h, 7d, 0s)
+        default: 24h
       use-bundled-toolkit:
         required: false
         type: boolean
@@ -103,24 +109,20 @@ on:
     types:
       - opened
       - ready_for_review
-permissions:
-  contents: read
-  pull-requests: write
-  issues: write
-  id-token: write
-  actions: read
+permissions: {}
 jobs:
   opencode-review:
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
     if: >
       github.event_name == 'pull_request'
-      && (
-        inputs.model != ''
-        || (
-          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
-          && (! github.event.pull_request.draft)
-          && github.event.pull_request.user.type != 'Bot'
-        )
-      )
+      && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+      && (! github.event.pull_request.draft)
+      && github.event.pull_request.user.type != 'Bot'
     runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     steps:
       - name: Checkout repository
@@ -135,7 +137,7 @@ jobs:
           git config --local user.name 'opencode-agent[bot]'
           git config --local user.email 'opencode-agent[bot]@users.noreply.github.com'
       - name: Run OpenCode
-        uses: $/.
+        uses: $/.  # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -149,15 +151,19 @@ jobs:
           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
           MOONSHOT_API_KEY: ${{ secrets.MOONSHOT_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          PR_REVIEW_URL: ${{ github.event.pull_request.html_url }}
+          PR_REVIEW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         with:
-          model: ${{ inputs.model || 'openrouter/stealth/union-alpha' }}
+          model: ${{ inputs.model || 'opencode/deepseek-v4.1-flash-free' }}
           agent: ${{ inputs.agent || 'build' }}
           share: ${{ inputs.share }}
-          prompt: ${{ inputs.prompt || '/review-pr' }}
+          prompt: ${{ inputs.prompt || '/pr-review' }}
           use-github-token: ${{ inputs.use-github-token }}
           mentions: ${{ inputs.mentions || '/opencode,/oc' }}
           variant: ${{ inputs.variant }}
           oidc-base-url: ${{ inputs.oidc-base-url || 'https://api.opencode.ai' }}
-          opencode-version: ${{ inputs.opencode-version || 'latest' }}
+          runtime: ${{ inputs.runtime || 'v2' }}
+          minimum-release-age: ${{ inputs.minimum-release-age || '24h' }}
           use-bundled-toolkit: ${{ inputs.model == '' || inputs.use-bundled-toolkit }}
+          review-only: true
           timeout-minutes: ${{ inputs.timeout-minutes || 60 }}
